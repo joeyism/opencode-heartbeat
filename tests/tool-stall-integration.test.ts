@@ -6,6 +6,163 @@ describe("tool stall integration", () => {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  async function seedBusyChild(hooks: any, id = "child", parent = "parent") {
+    await hooks.event({
+      event: {
+        type: "session.created",
+        properties: { info: { id, parentID: parent } },
+      },
+    });
+    await hooks.event({
+      event: {
+        type: "session.status",
+        properties: { sessionID: id, status: { type: "busy" } },
+      },
+    });
+  }
+
+  it("D1 (A1 Repro): hung glob stalls and triggers abort-resume", async () => {
+    const { hooks, client, parseLines } = createPluginHarness({
+      seedSessions: [{ id: "child", parentID: "parent", status: "busy" }],
+      options: {
+        output: "none",
+        intervalMs: 100,
+        stallMs: 5000,
+        toolStallMsByTool: { glob: 1000 },
+        childStallAction: "abort-resume-parent",
+        abortWaitMs: 50,
+      },
+    });
+
+    await hooks.event({
+      event: {
+        type: "session.status",
+        properties: { sessionID: "child", status: { type: "busy" } },
+      },
+    });
+    await hooks["tool.execute.before"](
+      { tool: "glob", sessionID: "child", callID: "1" },
+      {}
+    );
+
+    await wait(2500);
+
+    expect(parseLines().some((p) => p.properties.trigger === "stall")).toBe(true);
+    expect(client.calls.some((c) => c.op === "abort" && c.id === "child")).toBe(true);
+    expect(client.calls.some((c) => c.op === "promptAsync" && c.id === "parent")).toBe(true);
+  }, 5000);
+
+  it("D2 (Dual Tools): glob + grep both hung -> stalls at min budget", async () => {
+    const { hooks, client, parseLines } = createPluginHarness({
+      options: {
+        output: "none",
+        intervalMs: 100,
+        stallMs: 5000,
+        toolStallMsByTool: { glob: 2000, grep: 1000 },
+        childStallAction: "abort-resume-parent",
+      },
+    });
+
+    await seedBusyChild(hooks);
+    await hooks["tool.execute.before"](
+      { tool: "glob", sessionID: "child", callID: "1" },
+      {}
+    );
+    await hooks["tool.execute.before"](
+      { tool: "grep", sessionID: "child", callID: "2" },
+      {}
+    );
+
+    await wait(1200);
+    expect(parseLines().some((p) => p.properties.trigger === "stall")).toBe(true);
+    expect(client.calls.some((c) => c.op === "abort" && c.id === "child")).toBe(true);
+  }, 5000);
+
+  it("D4: read hung -> stalls at map[read]", async () => {
+    const { hooks, client, parseLines } = createPluginHarness({
+      options: {
+        output: "none",
+        intervalMs: 100,
+        stallMs: 5000,
+        toolStallMsByTool: { read: 1000 },
+        childStallAction: "abort-resume-parent",
+      },
+    });
+
+    await seedBusyChild(hooks);
+    await hooks["tool.execute.before"](
+      { tool: "read", sessionID: "child", callID: "1" },
+      {}
+    );
+
+    await wait(1200);
+    expect(parseLines().some((p) => p.properties.trigger === "stall")).toBe(true);
+    expect(client.calls.some((c) => c.op === "abort" && c.id === "child")).toBe(true);
+  }, 5000);
+
+  it("D6 (Siblings): A glob hung, B message noise -> ONLY A aborted", async () => {
+    const { hooks, client, parseLines } = createPluginHarness({
+      options: {
+        output: "none",
+        intervalMs: 100,
+        stallMs: 5000,
+        toolStallMsByTool: { glob: 1000 },
+        childStallAction: "abort-resume-parent",
+      },
+    });
+
+    // Seed two children
+    await seedBusyChild(hooks, "childA", "parent");
+    await seedBusyChild(hooks, "childB", "parent");
+
+    // A starts glob
+    await hooks["tool.execute.before"](
+      { tool: "glob", sessionID: "childA", callID: "1" },
+      {}
+    );
+
+    // B has noise (progress)
+    await wait(500);
+    await hooks.event({
+      event: {
+        type: "session.status",
+        properties: { sessionID: "childB", status: { type: "busy" } },
+      },
+    });
+
+    await wait(700);
+
+    // A should stall, B should not
+    const stalls = parseLines().filter((p) => p.properties.trigger === "stall");
+    expect(stalls.some((s) => s.properties.sessionID === "childA")).toBe(true);
+    expect(stalls.some((s) => s.properties.sessionID === "childB")).toBe(false);
+
+    expect(client.calls.some((c) => c.op === "abort" && c.id === "childA")).toBe(true);
+    expect(client.calls.some((c) => c.op === "abort" && c.id === "childB")).toBe(false);
+  }, 5000);
+
+  it("D8 (Report-only): action='report' -> stall heartbeat emitted, NO abort called", async () => {
+    const { hooks, client, parseLines } = createPluginHarness({
+      options: {
+        output: "none",
+        intervalMs: 100,
+        stallMs: 5000,
+        toolStallMsByTool: { glob: 1000 },
+        childStallAction: "report",
+      },
+    });
+
+    await seedBusyChild(hooks);
+    await hooks["tool.execute.before"](
+      { tool: "glob", sessionID: "child", callID: "1" },
+      {}
+    );
+
+    await wait(1200);
+    expect(parseLines().some((p) => p.properties.trigger === "stall")).toBe(true);
+    expect(client.calls.some((c) => c.op === "abort")).toBe(false);
+  }, 5000);
+
   it("C5/D3: hung bash (unmapped) does NOT stall on tool silence", async () => {
     const { hooks, client, parseLines } = createPluginHarness({
       options: {
@@ -17,18 +174,7 @@ describe("tool stall integration", () => {
     });
 
     // 1. Create a child session and set to busy
-    await hooks.event({
-      event: {
-        type: "session.created",
-        properties: { info: { id: "child", parentID: "parent" } },
-      },
-    });
-    await hooks.event({
-      event: {
-        type: "session.status",
-        properties: { sessionID: "child", status: { type: "busy" } },
-      },
-    });
+    await seedBusyChild(hooks);
 
     // 2. Start an unmapped tool (bash)
     await hooks["tool.execute.before"](
@@ -55,18 +201,7 @@ describe("tool stall integration", () => {
     });
 
     // 1. Create a child session and set to busy
-    await hooks.event({
-      event: {
-        type: "session.created",
-        properties: { info: { id: "child", parentID: "parent" } },
-      },
-    });
-    await hooks.event({
-      event: {
-        type: "session.status",
-        properties: { sessionID: "child", status: { type: "busy" } },
-      },
-    });
+    await seedBusyChild(hooks);
 
     // 2. Start and finish an unmapped tool (bash)
     await hooks["tool.execute.before"](
@@ -89,7 +224,7 @@ describe("tool stall integration", () => {
     expect(parseLines().some((p) => p.properties.trigger === "stall")).toBe(true);
   }, 5000);
 
-  it("Mixed tools: glob (mapped) + bash (unmapped) -> glob budget still triggers stall", async () => {
+  it("D10 (Mixed): glob (mapped) + bash (unmapped) -> glob budget still triggers stall", async () => {
     const { hooks, client, parseLines } = createPluginHarness({
       options: {
         output: "none",
@@ -101,18 +236,7 @@ describe("tool stall integration", () => {
     });
 
     // 1. Create a child session and set to busy
-    await hooks.event({
-      event: {
-        type: "session.created",
-        properties: { info: { id: "child", parentID: "parent" } },
-      },
-    });
-    await hooks.event({
-      event: {
-        type: "session.status",
-        properties: { sessionID: "child", status: { type: "busy" } },
-      },
-    });
+    await seedBusyChild(hooks);
 
     // 2. Start bash (unmapped) then glob (mapped)
     await hooks["tool.execute.before"](
