@@ -8,11 +8,13 @@ import { createFakeClient, SessionRecord } from "./fake-client.js";
 export function createPluginHarness(params: {
   options?: HeartbeatOptions;
   seedSessions?: SessionRecord[];
+  client?: FakeClient;
 } = {}) {
-  const client = createFakeClient(params.seedSessions ?? []);
+  const client = params.client ?? createFakeClient(params.seedSessions ?? []);
   const lines: string[] = [];
   
-  const state = createState(resolveOptions(params.options), {
+  const options = { ...params.options, output: "none" as const };
+  const state = createState(resolveOptions(options), {
     write: (line: string) => {
       lines.push(line);
       return true;
