@@ -1,0 +1,22 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    [
+      "file:///Users/joey/Programming/node-playground/opencode-heartbeat/",
+      {
+        "stallMs": 60000,
+        "abortWaitMs": 15000,
+        "childStallAction": "abort-resume-parent",
+        "intervalMs": 10000,
+        "maxStallRecoveries": 3,
+        "output": "file",
+        "toolStallMsByTool": {
+          "glob": 60000,
+          "grep": 60000,
+          "read": 60000,
+          "list": 60000
+        }
+      }
+    ]
+  ]
+}
