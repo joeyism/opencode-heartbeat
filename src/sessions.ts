@@ -1,5 +1,5 @@
 import type { HeartbeatState, SessionTrack } from "./types.js";
-import { effectiveStallBudget } from "./tools.js";
+import { activeToolsForSession, effectiveStallBudget } from "./tools.js";
 
 export function noteSessionInfo(state: HeartbeatState, info: { sessionID: string; parentID?: string }) {
   let session = state.sessions.get(info.sessionID);
@@ -40,13 +40,13 @@ export function noteStatus(state: HeartbeatState, info: { sessionID: string; sta
 }
 
 export function noteProgress(state: HeartbeatState, info: { sessionID: string }) {
-  const session = state.sessions.get(info.sessionID);
-  if (session) {
-    session.lastProgressAt = state.runtime.now();
-    if (session.status === "busy") {
-      armStallWatch(state, info.sessionID);
-    }
+  let session = state.sessions.get(info.sessionID);
+  if (!session) {
+    session = createSessionTrack(state, info.sessionID);
+    state.sessions.set(info.sessionID, session);
   }
+  session.lastProgressAt = state.runtime.now();
+  armStallWatch(state, info.sessionID);
 }
 
 export function noteWaitingForUser(state: HeartbeatState, sessionID: string, waiting: boolean) {
@@ -119,9 +119,14 @@ export function armStallWatch(state: HeartbeatState, sessionID: string) {
   
   disarmStallWatch(state, session);
 
-  if (session.status !== "busy") {
+  const active = activeToolsForSession(state, sessionID);
+  const isBusy = session.status === "busy";
+  const hasActiveTools = active.length > 0;
+
+  if (!isBusy && !hasActiveTools) {
     return;
   }
+
   if (session.waitingForUser) {
     return;
   }
@@ -159,9 +164,15 @@ function handleStall(state: HeartbeatState, sessionID: string) {
   if (!session) {
     return;
   }
-  if (session.status !== "busy") {
+
+  const active = activeToolsForSession(state, sessionID);
+  const isBusy = session.status === "busy";
+  const hasActiveTools = active.length > 0;
+
+  if (!isBusy && !hasActiveTools) {
     return;
   }
+
   if (session.waitingForUser) {
     return;
   }

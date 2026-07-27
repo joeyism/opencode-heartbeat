@@ -97,9 +97,9 @@ describe("sessions.ts coverage extensions", () => {
     expect(stalled).toBe(true);
   });
 
-  it("noteProgress on unknown session is a no-op", () => {
+  it("noteProgress on unknown session creates it", () => {
     noteProgress(state, { sessionID: "none" });
-    expect(state.sessions.has("none")).toBe(false);
+    expect(state.sessions.has("none")).toBe(true);
   });
   
   it("handleStall does nothing if elapsed time is less than stallMs (race guard)", () => {

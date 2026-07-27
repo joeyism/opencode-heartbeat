@@ -52,6 +52,69 @@ describe("tool stall integration", () => {
     expect(client.calls.some((c) => c.op === "promptAsync" && c.id === "parent")).toBe(true);
   }, 5000);
 
+
+  it("A1-gap: hung glob stalls WITHOUT session.status busy", async () => {
+    // Production hang: child got tools but never session.status busy.
+    const { hooks, client, parseLines } = createPluginHarness({
+      options: {
+        output: "none",
+        intervalMs: 100,
+        stallMs: 10_000, // stream budget high — only tool path should fire
+        toolStallMsByTool: { glob: 1000, grep: 1000, read: 1000 },
+        childStallAction: "abort-resume-parent",
+        abortWaitMs: 50,
+      },
+    });
+
+    // session.created with parentID only — NO session.status
+    await hooks.event({
+      event: {
+        type: "session.created",
+        properties: { info: { id: "child", parentID: "parent" } },
+      },
+    });
+
+    await hooks["tool.execute.before"](
+      { tool: "glob", sessionID: "child", callID: "call-glob" },
+      {}
+    );
+
+    // keepalive-style silence (no after); wait past glob budget
+    await wait(1500);
+
+    const lines = parseLines();
+    expect(lines.some((p) => p.properties.trigger === "stall")).toBe(true);
+    expect(client.calls.some((c) => c.op === "abort" && c.id === "child")).toBe(true);
+    expect(client.calls.some((c) => c.op === "promptAsync" && c.id === "parent")).toBe(true);
+  }, 5000);
+
+  it("A1-gap: bash-only without busy does NOT short-stall", async () => {
+    const { hooks, client, parseLines } = createPluginHarness({
+      options: {
+        output: "none",
+        intervalMs: 100,
+        stallMs: 400,
+        childStallAction: "abort-resume-parent",
+        abortWaitMs: 50,
+      },
+    });
+
+    await hooks.event({
+      event: {
+        type: "session.created",
+        properties: { info: { id: "child", parentID: "parent" } },
+      },
+    });
+    await hooks["tool.execute.before"](
+      { tool: "bash", sessionID: "child", callID: "1" },
+      {}
+    );
+
+    await wait(1000);
+    expect(parseLines().some((p) => p.properties.trigger === "stall")).toBe(false);
+    expect(client.calls.some((c) => c.op === "abort")).toBe(false);
+  }, 5000);
+
   it("D2 (Dual Tools): glob + grep both hung -> stalls at min budget", async () => {
     const { hooks, client, parseLines } = createPluginHarness({
       options: {
