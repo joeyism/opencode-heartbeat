@@ -4,6 +4,7 @@ import type {
   HeartbeatSignal,
   HeartbeatState,
 } from "./types.js";
+import { noteProgress } from "./sessions.js";
 
 export function createHeartbeat(signal: HeartbeatSignal, state: HeartbeatState): HeartbeatEnvelope {
   const unixMs = state.runtime.now();
@@ -23,6 +24,26 @@ export function createHeartbeat(signal: HeartbeatSignal, state: HeartbeatState):
     if (signal.tool) {
       properties.tool = signal.tool;
     }
+
+    if (signal.parentID) {
+      properties.parentID = signal.parentID;
+    }
+
+    if (signal.stalledForMs) {
+      properties.stalledForMs = signal.stalledForMs;
+    }
+
+    if (signal.recoveryAction) {
+      properties.recoveryAction = signal.recoveryAction;
+    }
+
+    if (signal.recoveryAttempt) {
+      properties.recoveryAttempt = signal.recoveryAttempt;
+    }
+
+    if (signal.error) {
+      properties.error = signal.error;
+    }
   }
 
   if (state.options.includeSessionID && signal.sessionID) {
@@ -39,7 +60,17 @@ export function requestHeartbeat(state: HeartbeatState, signal: HeartbeatSignal)
   const heartbeat = createHeartbeat(signal, state);
   const now = state.runtime.now();
 
-  if (state.lastHeartbeatAt === 0 || now - state.lastHeartbeatAt >= state.options.intervalMs) {
+  // Stall and stall.recovery triggers bypass the throttle and write immediately
+  // unless we are currently awaiting a drain.
+  const isHighPriority = signal.trigger === "stall" || signal.trigger === "stall.recovery";
+
+  if (
+    isHighPriority ||
+    state.lastHeartbeatAt === 0 ||
+    now - state.lastHeartbeatAt >= state.options.intervalMs
+  ) {
+    // If it's high priority but we are already throttled, we still clear the flush timer
+    // because the immediate write will reset the interval.
     clearFlushTimer(state);
     state.pendingHeartbeat = null;
     writeHeartbeat(state, heartbeat);
@@ -126,6 +157,7 @@ export function writeHeartbeat(state: HeartbeatState, heartbeat: HeartbeatEnvelo
 
     if (!accepted) {
       state.awaitingDrain = true;
+      state.pendingHeartbeat = heartbeat;
       state.runtime.onceDrain(() => {
         state.awaitingDrain = false;
         flushPendingHeartbeat(state);
@@ -172,7 +204,7 @@ function scheduleFlush(state: HeartbeatState, delayMs: number): void {
   }, delayMs);
 }
 
-function clearFlushTimer(state: HeartbeatState): void {
+export function clearFlushTimer(state: HeartbeatState): void {
   if (!state.flushTimer) {
     return;
   }
