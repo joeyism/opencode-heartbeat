@@ -1,15 +1,9 @@
 import type { ActiveTool, HeartbeatState } from "./types.js";
 
-/**
- * Normalizes a tool name for lookup in the stall budget map.
- */
 export function normalizeToolName(tool: string): string {
   return tool.trim().toLowerCase();
 }
 
-/**
- * Returns all active tools for a specific session.
- */
 export function activeToolsForSession(state: HeartbeatState, sessionID: string): ActiveTool[] {
   return [...state.activeTools.values()].filter((t) => t.sessionID === sessionID);
 }

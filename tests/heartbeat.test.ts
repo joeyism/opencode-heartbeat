@@ -118,6 +118,7 @@ describe("heartbeat.ts", () => {
       
       vi.advanceTimersByTime(8000);
       expect(mockWrite).toHaveBeenCalledTimes(2);
+      
       const lastCall = mockWrite.mock.calls[1][0];
       const parsed = JSON.parse(lastCall);
       expect(parsed.properties.sessionID).toBe("s2");
@@ -404,6 +405,58 @@ describe("heartbeat.ts", () => {
       stopIdleHeartbeat(state);
       vi.advanceTimersByTime(10000);
       expect(mockWrite).toHaveBeenCalledTimes(0);
+    });
+  });
+
+  describe("stall heartbeats", () => {
+    it("emits stall heartbeat immediately, bypassing throttle", () => {
+      requestHeartbeat(state, { trigger: "event" });
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+
+      // Call stall 1ms later - should write immediately
+      vi.advanceTimersByTime(1);
+      requestHeartbeat(state, { 
+        trigger: "stall", 
+        sessionID: "s1", 
+        parentID: "p1", 
+        stalledForMs: 120000 
+      });
+      
+      expect(mockWrite).toHaveBeenCalledTimes(2);
+      const parsed = JSON.parse(mockWrite.mock.calls[1][0]);
+      expect(parsed.properties.trigger).toBe("stall");
+      expect(parsed.properties.sessionID).toBe("s1");
+      expect(parsed.properties.parentID).toBe("p1");
+      expect(parsed.properties.stalledForMs).toBe(120000);
+    });
+
+    it("emits stall.recovery heartbeat immediately, bypassing throttle", () => {
+      requestHeartbeat(state, { trigger: "event" });
+      expect(mockWrite).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1);
+      requestHeartbeat(state, { 
+        trigger: "stall.recovery", 
+        sessionID: "s1", 
+        recoveryAction: "abort-resume-parent",
+        recoveryAttempt: 1
+      });
+      
+      expect(mockWrite).toHaveBeenCalledTimes(2);
+      const parsed = JSON.parse(mockWrite.mock.calls[1][0]);
+      expect(parsed.properties.trigger).toBe("stall.recovery");
+      expect(parsed.properties.recoveryAction).toBe("abort-resume-parent");
+      expect(parsed.properties.recoveryAttempt).toBe(1);
+    });
+
+    it("still respects backpressure for stall heartbeats", () => {
+      mockWrite.mockReturnValueOnce(true).mockReturnValueOnce(false);
+      
+      requestHeartbeat(state, { trigger: "event" });
+      requestHeartbeat(state, { trigger: "stall", sessionID: "s1" });
+      
+      expect(state.awaitingDrain).toBe(true);
+      expect(state.pendingHeartbeat?.properties.trigger).toBe("stall");
     });
   });
 });
