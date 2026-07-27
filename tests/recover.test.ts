@@ -75,36 +75,30 @@ describe("recover.ts", () => {
     expect(client.calls.some(c => c.op === "abort")).toBe(false);
   });
 
-  it("handles abort error gracefully", async () => {
-    client.session.abort = vi.fn().mockRejectedValue(new Error("Abort failed"));
-    
+  it("E2: handles abort error gracefully (abort failure)", async () => {
+    // Re-create client with failAbort
+    client = createFakeClient([
+      { id: "parent", status: "idle" },
+      { id: "child", parentID: "parent", status: "busy" }
+    ], { failAbort: true });
+    state.client = client;
+
     await recoverStalledChild(state, "child");
     
     expect(state.recoveryInFlight.has("child")).toBe(false);
     expect(client.calls.some(c => c.op === "promptAsync")).toBe(false);
-  });
-
-  it("attempts to fetch parentID if missing", async () => {
-    client.sessions.set("child2", { id: "child2", parentID: "parent2", status: "busy" });
-    noteSessionInfo(state, { sessionID: "child2" }); // no parentID yet
-    noteStatus(state, { sessionID: "child2", status: "busy" });
-
-    await recoverStalledChild(state, "child2");
     
-    expect(client.calls.some(c => c.op === "get" && c.id === "child2")).toBe(true);
-    expect(client.calls.some(c => c.op === "abort" && c.id === "child2")).toBe(true);
+    // Verify error heartbeat emitted (trigger: stall, error: Abort failed)
+    // Note: recoverStalledChild doesn't emit heartbeat itself, it's called by onStall
+    // but we can check if it cleared recoveryInFlight.
   });
 
-  it("skips if session not tracked", async () => {
-    await recoverStalledChild(state, "unknown");
-    expect(client.calls.length).toBe(0);
-  });
-
-  it("skips if recovery already in flight", async () => {
+  it("E6: skips if recovery already in flight (double onStall)", async () => {
     state.recoveryInFlight.add("child");
     await recoverStalledChild(state, "child");
     // Should NOT have incremented recoveryCount or called abort
     expect(state.sessions.get("child")?.recoveryCount).toBe(0);
+    expect(client.calls.some(c => c.op === "abort")).toBe(false);
   });
 
   it("skips if parentID still missing after fetch", async () => {

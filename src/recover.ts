@@ -49,7 +49,10 @@ export async function recoverStalledChild(state: HeartbeatState, sessionID: stri
 
     // 1. Abort child
     if (state.client) {
-      await (state.client.session.abort as any)({ path: { id: sessionID } });
+      const { error } = await (state.client.session.abort as any)({ path: { id: sessionID } });
+      if (error) {
+        throw new Error(error.message || "Abort failed");
+      }
 
       // 2. Wait for idle (best effort)
       await waitForIdle(state, session, state.options.abortWaitMs);
