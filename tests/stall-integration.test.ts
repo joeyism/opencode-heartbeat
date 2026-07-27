@@ -125,4 +125,78 @@ describe("stall integration: end-to-end recovery with real timers", () => {
     expect(client.calls.some(c => c.op === "abort" && c.id === "A")).toBe(true);
     expect(client.calls.some(c => c.op === "abort" && c.id === "B")).toBe(false);
   }, 10000);
+
+  it("keepalive-not-progress: tool.running heartbeat does NOT reset stall timer", async () => {
+    const { hooks, client } = createPluginHarness({
+      options: {
+        stallMs: 1000,
+        intervalMs: 400, // Keepalive every 400ms
+        childStallAction: "abort-resume-parent",
+        toolStallMsByTool: { glob: 1000 }
+      }
+    });
+
+    await hooks.event({
+      event: {
+        type: "session.created",
+        properties: { info: { id: "child-3", parentID: "parent-1" } },
+      }
+    });
+
+    await hooks.event({
+      event: {
+        type: "session.status",
+        properties: { sessionID: "child-3", status: { type: "busy" } },
+      }
+    });
+
+    // Start a tool to trigger keepalive
+    await hooks["tool.execute.before"]({ tool: "glob", sessionID: "child-3", callID: "c1" }, {});
+
+    // Wait for 1200ms. 
+    // At 400ms and 800ms, keepalive heartbeats will be emitted.
+    // If they reset the stall timer, we won't stall at 1000ms.
+    await wait(1500);
+
+    expect(client.calls.some(c => c.op === "abort" && c.id === "child-3")).toBe(true);
+  }, 5000);
+
+  it("incoming tool.running event does NOT reset stall timer", async () => {
+    const { hooks, client } = createPluginHarness({
+      options: {
+        stallMs: 1000,
+        childStallAction: "abort-resume-parent",
+        toolStallMsByTool: { glob: 1000 }
+      }
+    });
+
+    await hooks.event({
+      event: {
+        type: "session.created",
+        properties: { info: { id: "child-4", parentID: "parent-1" } },
+      }
+    });
+
+    await hooks.event({
+      event: {
+        type: "session.status",
+        properties: { sessionID: "child-4", status: { type: "busy" } },
+      }
+    });
+
+    await hooks["tool.execute.before"]({ tool: "glob", sessionID: "child-4", callID: "c1" }, {});
+
+    await wait(600);
+    // Simulate incoming tool.running event from host
+    await hooks.event({
+      event: {
+        type: "tool.running",
+        properties: { sessionID: "child-4" }
+      }
+    });
+
+    await wait(600);
+    // Total 1200ms. If tool.running reset the timer, it would only be 600ms since last progress.
+    expect(client.calls.some(c => c.op === "abort" && c.id === "child-4")).toBe(true);
+  }, 5000);
 });

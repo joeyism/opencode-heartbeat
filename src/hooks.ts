@@ -142,9 +142,9 @@ function handleSessionEvent(state: HeartbeatState, sessionID: string, event: Rec
   // 4. Progress
   const isProgress = 
     event.type === "message.part.updated" || 
-    event.type === "message.updated" ||
+    event.type === "message.updated" || 
     event.type === "message.part.delta" ||
-    event.type.startsWith("tool.") ||
+    (event.type.startsWith("tool.") && event.type !== "tool.running") ||
     event.type.startsWith("command.");
 
   if (isProgress) {
