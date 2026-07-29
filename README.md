@@ -1,8 +1,6 @@
-# opencode-keepalive
+# Opencode Keepalive
 
 OpenCode plugin that keeps sessions alive: emits liveness heartbeats for external watchdogs and detects (and optionally recovers) stalled agents.
-
-Previously known as `opencode-heartbeat`.
 
 ---
 
