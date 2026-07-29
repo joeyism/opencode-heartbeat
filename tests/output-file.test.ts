@@ -37,7 +37,7 @@ describe("file output", () => {
     expect(content.length).toBeGreaterThanOrEqual(1);
     const first = JSON.parse(content[0]);
     expect(first.type).toBe("heartbeat");
-    expect(first.properties.source).toBe("opencode-heartbeat");
+    expect(first.properties.source).toBe("opencode-keepalive");
   });
 
   it("output none writes nothing", () => {

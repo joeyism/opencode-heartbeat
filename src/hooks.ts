@@ -61,10 +61,15 @@ export function createHooks(ctx: PluginInput, state: HeartbeatState) {
 
     "tool.execute.before": async (
       input: { tool: string; sessionID: string; callID: string },
-      _output: { args?: unknown }
+      output: { args?: unknown }
     ) => {
       noteProgress(state, { sessionID: input.sessionID });
-      startToolHeartbeat(state, input);
+      startToolHeartbeat(state, {
+        tool: input.tool,
+        sessionID: input.sessionID,
+        callID: input.callID,
+        args: output?.args,
+      });
       rearmStallWatch(state, input.sessionID);
     },
 

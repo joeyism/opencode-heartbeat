@@ -37,6 +37,8 @@ export interface HeartbeatOptions {
    * Set to null to unmap a default tool.
    */
   toolStallMsByTool?: Record<string, number | null | undefined>;
+  /** Stall budget for bash when command classifies as quick (cat/ls/...). */
+  bashQuickStallMs?: number;
   /** Parent nudge body template. */
   resumeMessageTemplate?: string;
   /**
@@ -47,7 +49,7 @@ export interface HeartbeatOptions {
    * - "none": disable emission
    */
   output?: HeartbeatOutput;
-  /** Log path when output is "file". Default: ~/.local/state/opencode-heartbeat/heartbeat.ndjson */
+  /** Log path when output is "file". Default: ~/.local/state/opencode-keepalive/heartbeat.ndjson */
   logFile?: string;
 }
 
@@ -60,6 +62,7 @@ export interface ResolvedOptions {
   maxStallRecoveries: number;
   abortWaitMs: number;
   toolStallMsByTool: Record<string, number>;
+  bashQuickStallMs: number;
   resumeMessageTemplate: string;
   output: HeartbeatOutput;
   logFile: string;
@@ -80,7 +83,7 @@ export interface HeartbeatSignal {
 export interface HeartbeatEnvelope {
   type: "heartbeat";
   properties: {
-    source: "opencode-heartbeat";
+    source: "opencode-keepalive";
     timestamp: string;
     unixMs: number;
     trigger: HeartbeatTrigger;
@@ -98,6 +101,8 @@ export interface HeartbeatEnvelope {
 export interface ActiveTool {
   tool: string;
   sessionID?: string;
+  /** Raw tool args when available (bash.command etc.) */
+  args?: unknown;
 }
 
 export interface HeartbeatRuntime {

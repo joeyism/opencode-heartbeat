@@ -1,3 +1,4 @@
+import { classifyBashCommand, extractBashCommand } from "./bash-command.js";
 import type { ActiveTool, HeartbeatState } from "./types.js";
 
 export function normalizeToolName(tool: string): string {
@@ -20,7 +21,18 @@ export function effectiveStallBudget(state: HeartbeatState, sessionID: string): 
 
   const mapped: number[] = [];
   for (const t of active) {
-    const ms = state.options.toolStallMsByTool[normalizeToolName(t.tool)];
+    const name = normalizeToolName(t.tool);
+
+    if (name === "bash" || name === "shell") {
+      const cmd = extractBashCommand(t.args);
+      if (cmd && classifyBashCommand(cmd) === "quick") {
+        mapped.push(state.options.bashQuickStallMs);
+      }
+      // long/unknown bash: contribute nothing (unmapped)
+      continue;
+    }
+
+    const ms = state.options.toolStallMsByTool[name];
     if (ms !== undefined) {
       mapped.push(ms);
     }

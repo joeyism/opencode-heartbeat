@@ -16,7 +16,7 @@ export function defaultLogFile(): string {
   const base =
     process.env.XDG_STATE_HOME?.trim() ||
     path.join(os.homedir(), ".local", "state");
-  return path.join(base, "opencode-heartbeat", "heartbeat.ndjson");
+  return path.join(base, "opencode-keepalive", "heartbeat.ndjson");
 }
 
 export const DEFAULT_TOOL_STALL_MS_BY_TOOL: Record<string, number> = {
@@ -35,6 +35,7 @@ export const DEFAULT_OPTIONS: ResolvedOptions = {
   maxStallRecoveries: 3,
   abortWaitMs: 30_000,
   toolStallMsByTool: DEFAULT_TOOL_STALL_MS_BY_TOOL,
+  bashQuickStallMs: 60_000,
   resumeMessageTemplate: DEFAULT_RESUME_MESSAGE,
   output: "file",
   logFile: defaultLogFile(),
@@ -46,6 +47,7 @@ export function resolveOptions(options?: HeartbeatOptions): ResolvedOptions {
   const maxStallRecoveries = normalizeMaxRecoveries(options?.maxStallRecoveries);
   const abortWaitMs = normalizeMs(options?.abortWaitMs, Math.min(stallMs, 30_000));
   const toolStallMsByTool = resolveToolStallMap(options?.toolStallMsByTool);
+  const bashQuickStallMs = normalizeMs(options?.bashQuickStallMs, DEFAULT_OPTIONS.bashQuickStallMs);
   const output = normalizeOutput(options?.output);
   const logFile =
     typeof options?.logFile === "string" && options.logFile.trim().length > 0
@@ -61,6 +63,7 @@ export function resolveOptions(options?: HeartbeatOptions): ResolvedOptions {
     maxStallRecoveries,
     abortWaitMs,
     toolStallMsByTool,
+    bashQuickStallMs,
     resumeMessageTemplate: options?.resumeMessageTemplate ?? DEFAULT_OPTIONS.resumeMessageTemplate,
     output,
     logFile,

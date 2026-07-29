@@ -68,6 +68,49 @@ describe("effectiveStallBudget", () => {
     startToolHeartbeat(state, { tool: "Grep", sessionID: "s", callID: "1" });
     expect(effectiveStallBudget(state, "s")).toBe(30_000);
   });
+
+  it("B9: bash cat → bashQuickStallMs", () => {
+    const state = stateWith({ bashQuickStallMs: 45_000 });
+    startToolHeartbeat(state, {
+      tool: "bash",
+      sessionID: "s",
+      callID: "1",
+      args: { command: "cat /tmp/tsc-domain.out" },
+    });
+    expect(effectiveStallBudget(state, "s")).toBe(45_000);
+  });
+
+  it("B10: bash npm install → null (long)", () => {
+    const state = stateWith();
+    startToolHeartbeat(state, {
+      tool: "bash",
+      sessionID: "s",
+      callID: "1",
+      args: { command: "npm install" },
+    });
+    expect(effectiveStallBudget(state, "s")).toBeNull();
+  });
+
+  it("B11: bash without args → null (unknown, safe)", () => {
+    const state = stateWith();
+    startToolHeartbeat(state, { tool: "bash", sessionID: "s", callID: "1" });
+    expect(effectiveStallBudget(state, "s")).toBeNull();
+  });
+
+  it("B12: bash cat + glob → min(quick, glob)", () => {
+    const state = stateWith({
+      bashQuickStallMs: 30_000,
+      toolStallMsByTool: { glob: 60_000 },
+    });
+    startToolHeartbeat(state, {
+      tool: "bash",
+      sessionID: "s",
+      callID: "1",
+      args: { command: "cat x" },
+    });
+    startToolHeartbeat(state, { tool: "glob", sessionID: "s", callID: "2" });
+    expect(effectiveStallBudget(state, "s")).toBe(30_000);
+  });
 });
 
 describe("activeToolsForSession", () => {

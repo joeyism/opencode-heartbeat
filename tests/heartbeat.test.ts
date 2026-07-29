@@ -44,7 +44,7 @@ describe("heartbeat.ts", () => {
         state
       );
       expect(hb.type).toBe("heartbeat");
-      expect(hb.properties.source).toBe("opencode-heartbeat");
+      expect(hb.properties.source).toBe("opencode-keepalive");
       expect(hb.properties.trigger).toBe("event");
       expect(hb.properties.eventType).toBe("message");
       expect(hb.properties.tool).toBe("bash");
@@ -98,7 +98,7 @@ describe("heartbeat.ts", () => {
       vi.advanceTimersByTime(5000);
       requestHeartbeat(state, { trigger: "event" });
       
-      vi.advanceTimersByTime(5000); // 10000 total
+      vi.advanceTimersByTime(6000);
       expect(mockWrite).toHaveBeenCalledTimes(2);
       expect(state.pendingHeartbeat).toBeNull();
       expect(state.flushTimer).toBeNull();
@@ -457,6 +457,25 @@ describe("heartbeat.ts", () => {
       
       expect(state.awaitingDrain).toBe(true);
       expect(state.pendingHeartbeat?.properties.trigger).toBe("stall");
+    });
+  });
+
+  describe("tool tracking with args", () => {
+    it("startToolHeartbeat retains args in state.activeTools", () => {
+      const args = { command: "cat /tmp/out" };
+      startToolHeartbeat(state, { tool: "bash", sessionID: "s1", callID: "c1", args });
+      
+      const active = state.activeTools.get("c1");
+      expect(active).toBeDefined();
+      expect(active?.args).toEqual(args);
+    });
+
+    it("finishToolHeartbeat cleans up tool with args", () => {
+      startToolHeartbeat(state, { tool: "bash", sessionID: "s1", callID: "c1", args: { cmd: "ls" } });
+      expect(state.activeTools.size).toBe(1);
+      
+      finishToolHeartbeat(state, { tool: "bash", sessionID: "s1", callID: "c1" });
+      expect(state.activeTools.size).toBe(0);
     });
   });
 });

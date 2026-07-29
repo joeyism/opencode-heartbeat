@@ -46,7 +46,7 @@ describe("integration: idle keepalive with real timers", () => {
     const parsed = JSON.parse(captured[0]);
     expect(parsed.type).toBe("heartbeat");
     expect(parsed.properties.trigger).toBe("idle");
-    expect(parsed.properties.source).toBe("opencode-heartbeat");
+    expect(parsed.properties.source).toBe("opencode-keepalive");
     expect(typeof parsed.properties.unixMs).toBe("number");
     expect(typeof parsed.properties.timestamp).toBe("string");
   }, 2000);

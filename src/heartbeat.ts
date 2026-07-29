@@ -10,7 +10,7 @@ export function createHeartbeat(signal: HeartbeatSignal, state: HeartbeatState):
   const unixMs = state.runtime.now();
 
   const properties: HeartbeatEnvelope["properties"] = {
-    source: "opencode-heartbeat",
+    source: "opencode-keepalive",
     timestamp: new Date(unixMs).toISOString(),
     unixMs,
     trigger: signal.trigger,
@@ -83,12 +83,13 @@ export function requestHeartbeat(state: HeartbeatState, signal: HeartbeatSignal)
 
 export function startToolHeartbeat(
   state: HeartbeatState,
-  input: { tool: string; sessionID?: string; callID?: string }
+  input: { tool: string; sessionID?: string; callID?: string; args?: unknown }
 ): void {
   const key = getCallKey(input);
   const activeTool: ActiveTool = {
     tool: input.tool,
     sessionID: input.sessionID,
+    args: input.args,
   };
 
   state.activeTools.set(key, activeTool);

@@ -1,7 +1,7 @@
 {
-  "name": "opencode-heartbeat",
+  "name": "opencode-keepalive",
   "version": "0.1.0",
-  "description": "OpenCode plugin that emits heartbeat JSON lines to stdout for external watchdogs",
+  "description": "OpenCode plugin that keeps sessions alive: emits liveness heartbeats and recovers stalled agents",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -24,9 +24,10 @@
   "keywords": [
     "opencode",
     "opencode-plugin",
-    "heartbeat",
+    "keepalive",
     "watchdog",
-    "harbor"
+    "harbor",
+    "stall-detection"
   ],
   "license": "MIT",
   "devDependencies": {
@@ -42,10 +43,10 @@
   "author": "joeyism",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joeyism/opencode-heartbeat.git"
+    "url": "git+https://github.com/joeyism/opencode-keepalive.git"
   },
   "bugs": {
-    "url": "https://github.com/joeyism/opencode-heartbeat/issues"
+    "url": "https://github.com/joeyism/opencode-keepalive/issues"
   },
-  "homepage": "https://github.com/joeyism/opencode-heartbeat#readme"
+  "homepage": "https://github.com/joeyism/opencode-keepalive#readme"
 }
