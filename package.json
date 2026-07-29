@@ -19,7 +19,8 @@
     "build": "tsc",
     "prepublishOnly": "npm run build",
     "test": "vitest run",
-    "test:cov": "vitest run --coverage"
+    "test:cov": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "opencode",
