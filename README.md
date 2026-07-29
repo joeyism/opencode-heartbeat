@@ -6,7 +6,7 @@ Previously known as `opencode-heartbeat`.
 
 ---
 
-## Part 1 — Getting Started (Casual Users)
+## Getting Started
 
 `opencode-keepalive` is a "watchdog" plugin for OpenCode. It monitors your agent's activity and helps ensure work doesn't grind to a halt without you knowing.
 
@@ -92,7 +92,7 @@ To keep the stall detection logic running but stop writing to any log:
 
 ---
 
-## Part 2 — How It Works (Advanced Users)
+## How It Works
 
 ### Event Model
 
